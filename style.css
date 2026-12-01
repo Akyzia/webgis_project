@@ -25,6 +25,8 @@
   }
 }
 * { box-sizing: border-box; }
+/* Elements marked hidden never show, even when a class sets display */
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   font-family: "Public Sans", "Segoe UI", Roboto, Arial, sans-serif;
@@ -216,3 +218,80 @@ main.table-open .ol-scale-line { bottom: calc(42% + 8px); }
 .advanced input { width: 100%; }
 .tools.two { margin-top: 10px; }
 #filter-status.error { color: var(--warn-ink); background: var(--warn-bg); padding: 6px 8px; border-radius: 6px; }
+
+/* ---------- Fit every screen size ---------- */
+/* The page fills exactly the window height; only the panel scrolls inside. */
+html, body { height: 100%; overflow: hidden; }
+@supports (height: 100dvh) { html, body { height: 100dvh; } }
+body {
+  grid-template-columns: clamp(260px, 26vw, 360px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+aside {
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-left: max(22px, env(safe-area-inset-left));
+}
+main { min-height: 0; height: 100%; }
+.popup { max-width: min(340px, calc(100vw - 32px)); max-height: min(300px, 50vh); }
+.banner { max-width: min(640px, calc(100% - 24px)); text-align: center; }
+.legend { height: auto; }
+.table-head input[type=search] { max-width: 100%; }
+
+/* Large monitors */
+@media (min-width: 1600px) {
+  body { font-size: 16px; }
+}
+
+/* Laptops and tablets: narrower, more compact panel */
+@media (min-width: 761px) and (max-width: 1100px) {
+  body { font-size: 14px; }
+  aside { padding: 18px 16px 24px; gap: 20px; }
+}
+
+/* Phones: the panel becomes a drawer sliding up from the bottom */
+@media (max-width: 760px) {
+  body { grid-template-columns: minmax(0, 1fr); }
+  aside {
+    z-index: 6;
+    max-height: 75vh;
+    max-height: 75dvh;
+    padding: 18px max(16px, env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom));
+    gap: 20px;
+    box-shadow: 0 -8px 24px rgba(10, 30, 40, 0.22);
+  }
+  aside:not(.open) { visibility: hidden; transition: transform 0.25s ease, visibility 0s linear 0.25s; }
+  aside.open { visibility: visible; transition: transform 0.25s ease; }
+  .panel-toggle {
+    z-index: 7;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+  }
+  .banner { top: calc(60px + env(safe-area-inset-top)); }
+  input, select { font-size: 16px; }
+  .table-panel { height: 55%; }
+  main.table-open .coords { bottom: calc(55% + 34px); }
+  main.table-open .ol-scale-line { bottom: calc(55% + 8px); }
+  .ol-scale-line { bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+
+/* Short screens (phone in landscape, small windows) */
+@media (max-height: 520px) {
+  aside { padding-top: 12px; padding-bottom: 16px; gap: 14px; }
+  header p { display: none; }
+  .table-panel { height: 60%; }
+  main.table-open .coords { bottom: calc(60% + 34px); }
+  main.table-open .ol-scale-line { bottom: calc(60% + 8px); }
+  .popup { max-height: 60vh; }
+}
+@media (max-width: 760px) and (max-height: 520px) {
+  aside { max-height: 90vh; max-height: 90dvh; }
+}
+
+/* Touch screens have no cursor: hide the coordinates */
+@media (hover: none) {
+  .coords { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  aside, aside.open, aside:not(.open) { transition: none; }
+}

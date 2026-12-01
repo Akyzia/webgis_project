@@ -27,3 +27,42 @@ All from the `prodes-mata-atlantica-nb` workspace on TerraBrasilis (Atlantic For
 | `hydrography` – hydrography | vector |
 | `temporal_mosaic_mata_atlantica` – image mosaic | image |
 
+Layer titles are in English, but field names and values come from INPE in Portuguese.
+
+## Adding or removing layers
+
+Edit the `layers` list at the top of `app.js`. Each layer is a block like this:
+
+```js
+{
+  server: 'terrabrasilis',
+  name: 'prodes-mata-atlantica-nb:biome_border',
+  url: 'https://terrabrasilis.dpi.inpe.br/geoserver/prodes-mata-atlantica-nb/biome_border/ows',
+  title: 'Atlantic Forest biome boundary (INPE)',
+  visible: true,
+},
+```
+
+- `type: 'raster'` marks image layers (no table and no vector download).
+- To use another public GeoServer, add its address to `servers`.
+
+The map view always works. The table, feature counts and direct download depend on the external server allowing access from other websites (CORS); if it doesn't, the download opens in a new tab straight from the server.
+
+## Opening the page
+
+Since all data comes from the internet, the page doesn't depend on any GeoServer of your own. It only needs to be opened through a web server (not by double-clicking `index.html`).
+
+**On your computer:** in the folder with the files, run
+
+```
+python -m http.server 8000
+```
+
+and open `http://localhost:8000`.
+
+**Publishing online (free):** it's just three static files, so any static site hosting works:
+
+- **Netlify Drop** (`app.netlify.com/drop`): drag the folder and get a link.
+- **GitHub Pages**: create a repository, upload the three files and turn on *Settings > Pages*.
+
+Always use `https` for hosting: TerraBrasilis and Esri use it too, so nothing gets blocked.

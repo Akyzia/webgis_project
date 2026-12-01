@@ -730,7 +730,7 @@ async function openTable(en) {
   tableEntry = en;
   tablePanel.hidden = false;
   mainEl.classList.add('table-open');
-  panel.classList.remove('open');
+  setPanel(false);
   $('table-title').textContent = en.cfg.title;
   $('table-count').textContent = '';
   tableBody.innerHTML = '<p class="hint pad">Loading…</p>';
@@ -852,7 +852,7 @@ function startMeasure(type) {
   stopMeasure();
   if (wasActive) return;
   closePopup();
-  panel.classList.remove('open');
+  setPanel(false);
   measureBtns[type].setAttribute('aria-pressed', 'true');
   $('measure-hint').hidden = false;
   draw = new ol.interaction.Draw({ source: measureSource, type });
@@ -968,7 +968,16 @@ $('png-btn').addEventListener('click', () => {
 
 // ---------- Mobile panel and keyboard ----------
 const panel = $('panel');
-$('panel-toggle').addEventListener('click', () => panel.classList.toggle('open'));
+// On phones, the button switches between opening the panel and going back to the map
+const panelToggle = $('panel-toggle');
+function setPanel(open) {
+  panel.classList.toggle('open', open);
+  panelToggle.textContent = open ? 'Show map' : 'Layers and download';
+  panelToggle.setAttribute('aria-expanded', String(open));
+}
+panelToggle.setAttribute('aria-controls', 'panel');
+panelToggle.setAttribute('aria-expanded', 'false');
+panelToggle.addEventListener('click', () => setPanel(!panel.classList.contains('open')));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (draw) stopMeasure();
