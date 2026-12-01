@@ -1,6 +1,4 @@
-# WebGIS – Project 1
-
-*Versão em português: veja a pasta `webgis-pt`.*
+# WebGIS – Project
 
 Interactive map with public data from TerraBrasilis (INPE, Brazil's National Institute for Space Research), served by GeoServer over WMS (map) and WFS (table and download).
 
