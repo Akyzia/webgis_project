@@ -13,6 +13,7 @@ const CONFIG = {
   // name = "workspace:layer", exactly as shown in GeoServer's Layer Preview
   // url (optional) = the layer's own "ows" endpoint, when the server provides one
   // type: 'raster' = image (no attribute table and no shapefile download)
+  // style (optional) = custom polygon colors: { stroke: '#color', width: 2, fill: '#color', fillOpacity: 0.2 }
   // extent (optional) = [west, south, east, north] in degrees, used if the server's extent can't be read
   layers: [
     // ---- TerraBrasilis (INPE) – PRODES Mata Atlântica ----
@@ -26,12 +27,13 @@ const CONFIG = {
       server: 'terrabrasilis', visible: false,
       name: 'prodes-mata-atlantica-nb:hydrography',
       url: 'https://terrabrasilis.dpi.inpe.br/geoserver/prodes-mata-atlantica-nb/hydrography/ows',
-      title: 'Hydrography – Atlantic Forest (INPE)',
+      title: 'Water bodies – Atlantic Forest (INPE)',
     },
     {
       server: 'terrabrasilis', visible: true,
       name: 'prodes-mata-atlantica-nb:conservation_units_mata_atlantica_biome',
       url: 'https://terrabrasilis.dpi.inpe.br/geoserver/prodes-mata-atlantica-nb/conservation_units_mata_atlantica_biome/ows',
+      style: { stroke: '#32CD32', width: 2 }, // lime green outline, no fill
       title: 'Protected areas – Atlantic Forest (INPE)',
     },
     {
@@ -107,24 +109,65 @@ const baseLayers = {
 const entries = [];
 const serverUrl = (key) => (CONFIG.servers[key] || key).replace(/\/$/, '');
 
+// Custom style (SLD) sent to GeoServer along with the map request
+function sldBody(layerName, title, st) {
+  const xml = (t) => esc(t);
+  const fill = st.fill
+    ? `<Fill><CssParameter name="fill">${xml(st.fill)}</CssParameter><CssParameter name="fill-opacity">${st.fillOpacity ?? 0.2}</CssParameter></Fill>`
+    : '';
+  return '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld" xmlns:ogc="http://www.opengis.net/ogc">' +
+    `<NamedLayer><Name>${xml(layerName)}</Name><UserStyle><Title>${xml(title)}</Title><FeatureTypeStyle><Rule><Title>${xml(title)}</Title>` +
+    `<PolygonSymbolizer>${fill}<Stroke><CssParameter name="stroke">${xml(st.stroke || '#000000')}</CssParameter>` +
+    `<CssParameter name="stroke-width">${st.width || 1}</CssParameter></Stroke></PolygonSymbolizer>` +
+    '</Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>';
+}
+
+function legendUrl(en) {
+  const p = new URLSearchParams({
+    service: 'WMS', version: '1.1.0', request: 'GetLegendGraphic', format: 'image/png',
+    layer: en.req, legend_options: 'fontAntiAliasing:true',
+  });
+  if (en.sld) p.set('SLD_BODY', en.sld);
+  return `${en.ep.wms}?${p}`;
+}
+
 function createEntry(cfg) {
   const svc = cfg.url ? cfg.url.replace(/\?.*$/, '') : null; // the layer's own service
   const base = cfg.server ? serverUrl(cfg.server) : ((svc || '').match(/^(.*?\/geoserver)/) || [, svc])[1];
   const ep = { base, wms: svc || `${base}/wms`, wfs: svc || `${base}/wfs`, caps: svc };
   // In the layer's own service, GeoServer expects the name without the workspace
   const req = svc ? splitName(cfg.name).name : cfg.name;
+  const sld = cfg.style ? sldBody(req, cfg.title, cfg.style) : null;
+  const params = { LAYERS: req, TILED: true, FORMAT: 'image/png', TRANSPARENT: true };
+  if (sld) {
+    params.SLD_BODY = sld;
+    // No TILED: GeoServer's tile cache (GeoWebCache) stores the original style and,
+    // at zoom levels already cached, would return the old color instead of the custom one
+    delete params.TILED;
+  }
   const source = new ol.source.TileWMS({
     url: ep.wms,
-    params: { LAYERS: req, TILED: true, FORMAT: 'image/png', TRANSPARENT: true },
+    params,
     serverType: 'geoserver',
   });
   const layer = new ol.layer.Tile({ source, visible: !!cfg.visible });
-  const en = { i: entries.length, cfg, ep, req, source, layer, filter: '', info: cfg.info || null, geom: null, raster: cfg.type === 'raster' };
+  const en = { i: entries.length, cfg, ep, req, source, layer, filter: '', info: cfg.info || null, geom: null, raster: cfg.type === 'raster', sld };
   // On the first failure, find the real cause instead of showing a generic notice
   let busy = false;
   source.on('tileloaderror', async () => {
     if (busy) return;
     busy = true;
+    // Se o servidor recusar a cor própria, volta ao estilo original dele
+    if (en.sld && !(await testGetMap(en, { SLD_BODY: en.sld })) && (await testGetMap(en, {}))) {
+      en.sld = null;
+      delete en.source.getParams().SLD_BODY;
+      en.source.updateParams({ TILED: true });
+      if (en.legendEl) en.legendEl.src = legendUrl(en);
+      showBanner(`The server did not accept the custom color for “${cfg.title}”; the layer is back to its original style.`, 12000);
+      busy = false;
+      return;
+    }
     const msg = await diagnoseLayer(en);
     if (msg) showBanner(msg, 20000);
     setTimeout(() => (busy = false), 20000);
@@ -308,7 +351,7 @@ function addEntry(cfg) {
   const coll = map.getLayers();
   coll.insertAt(coll.getArray().indexOf(highlightLayer), en.layer);
   const { layer } = en;
-  const legend = `${en.ep.wms}?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=${encodeURIComponent(en.req)}&legend_options=fontAntiAliasing:true`;
+  const legend = legendUrl(en);
   const item = document.createElement('div');
   item.className = 'layer-item';
   item.innerHTML = `
@@ -322,6 +365,7 @@ function addEntry(cfg) {
     <label class="field time" hidden>Image date<select aria-label="Date of ${esc(cfg.title)}"></select></label>
     <img class="legend" alt="Legend of ${esc(cfg.title)}" src="${legend}">`;
   en.itemEl = item;
+  en.legendEl = item.querySelector('img.legend');
   en.metaEl = item.querySelector('.meta');
   item.querySelector('input[type=checkbox]').addEventListener('change', (e) => layer.setVisible(e.target.checked));
   item.querySelector('input[type=range]').addEventListener('input', (e) => layer.setOpacity(Number(e.target.value)));
@@ -657,10 +701,13 @@ function setMapFilter(en, cql) {
 
 // Filter test that works even without CORS: asks the WMS for a tiny image
 function testFilterImage(en, cql) {
+  return testGetMap(en, en.sld ? { CQL_FILTER: cql, SLD_BODY: en.sld } : { CQL_FILTER: cql });
+}
+function testGetMap(en, extra) {
   const p = new URLSearchParams({
     service: 'WMS', version: '1.1.1', request: 'GetMap', layers: en.req, styles: '',
     srs: 'EPSG:4326', bbox: '-180,-90,180,90', width: 8, height: 8,
-    format: 'image/png', transparent: 'true', CQL_FILTER: cql,
+    format: 'image/png', transparent: 'true', ...extra,
   });
   return new Promise((resolve) => {
     const img = new Image();
@@ -883,7 +930,7 @@ $('measure-clear').addEventListener('click', () => {
 });
 
 // ---------- Download (WFS GetFeature) ----------
-const EXT = { 'SHAPE-ZIP': 'zip', 'application/json': 'geojson', KML: 'kml', csv: 'csv', GML3: 'gml' };
+const EXT = { 'SHAPE-ZIP': 'zip', 'application/json': 'geojson', KML: 'kml', csv: 'csv' };
 
 function openUrl(url) {
   const a = document.createElement('a');
@@ -910,7 +957,7 @@ dlBtn.addEventListener('click', async () => {
   const en = currentEntry();
   if (!en) { showBanner('No layer available to download.'); return; }
   const format = $('dl-format').value;
-  const onlyView = document.querySelector('input[name=scope]:checked').value === 'view';
+  const onlyView = false; // always the whole layer (with the filter, if any)
   const p = new URLSearchParams({ service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: en.req, outputFormat: format });
   if (format === 'SHAPE-ZIP') p.set('format_options', 'CHARSET:UTF-8'); // keeps accented characters in the .dbf
 
@@ -962,6 +1009,8 @@ $('png-btn').addEventListener('click', () => {
     });
     const cqls = group.map((en) => en.source.getParams().CQL_FILTER);
     if (cqls.some(Boolean)) p.set('cql_filter', cqls.map((c) => c || 'INCLUDE').join(';'));
+    const styled = group.find((en) => en.sld);
+    if (styled && group.length === 1) p.set('SLD_BODY', styled.sld);
     openUrl(`${wms}?${p}`);
   }
 });
@@ -984,6 +1033,9 @@ document.addEventListener('keydown', (e) => {
   else if (!popupEl.hidden) closePopup();
   else if (!tablePanel.hidden) closeTable();
 });
+
+// Never let the whole page scroll (the map would slide off screen)
+window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
 
 // ---------- Start ----------
 init();
