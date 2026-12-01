@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGIS – Project 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@9.2.4/ol.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="panel">
+  <header>
+    <h1>Project 1</h1>
+    <p>View the data on the map, look up attributes and download as shapefile or another format.</p>
+  </header>
+
+  <section>
+    <h2>Layers</h2>
+    <div id="layer-list"></div>
+    <button class="secondary" id="zoom-btn" type="button">Zoom to active layers</button>
+  </section>
+
+  <section>
+    <h2>Basemap</h2>
+    <div class="radio-row">
+      <label><input type="radio" name="base" value="street" checked>Streets (Esri)</label>
+      <label><input type="radio" name="base" value="imagery">Satellite (Esri)</label>
+      <label><input type="radio" name="base" value="none">None</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Measure</h2>
+    <div class="tools">
+      <button class="small" id="measure-line" type="button" aria-pressed="false">Distance</button>
+      <button class="small" id="measure-area" type="button" aria-pressed="false">Area</button>
+      <button class="small" id="measure-clear" type="button">Clear</button>
+    </div>
+    <p class="hint" id="measure-hint" hidden>Click on the map to add points and double-click to finish. Esc cancels.</p>
+  </section>
+
+  <section>
+    <h2>Filter and download</h2>
+    <label class="field">Layer
+      <select id="dl-layer"></select>
+    </label>
+    <div class="field">Attribute filter (optional)
+      <div class="filter-builder" id="filter-builder">
+        <select id="f-field" aria-label="Field"><option value="">Loading fields…</option></select>
+        <select id="f-op" aria-label="Condition"></select>
+        <input type="text" id="f-value" list="f-values" placeholder="Value" autocomplete="off" aria-label="Value">
+        <datalist id="f-values"></datalist>
+      </div>
+    </div>
+    <details class="advanced" id="filter-advanced">
+      <summary>Write the expression (CQL)</summary>
+      <input type="text" id="dl-filter" placeholder="e.g. nome ILIKE '%Serra%'" spellcheck="false" autocomplete="off" aria-label="CQL expression">
+    </details>
+    <div class="tools two">
+      <button class="small" id="filter-apply" type="button">Apply filter</button>
+      <button class="small" id="filter-clear" type="button">Clear filter</button>
+    </div>
+    <p class="hint gap" id="filter-status" role="status">The filter applies to the map, the table and the download.</p>
+
+    <label class="field">Format
+      <select id="dl-format">
+        <option value="SHAPE-ZIP">Shapefile (.zip)</option>
+        <option value="application/json">GeoJSON</option>
+        <option value="KML">KML (Google Earth)</option>
+        <option value="csv">CSV (table)</option>
+        <option value="GML3">GML</option>
+      </select>
+    </label>
+    <div class="field">Area
+      <div class="radio-row">
+        <label><input type="radio" name="scope" value="all" checked>Whole layer</label>
+        <label><input type="radio" name="scope" value="view">Visible area only</label>
+      </div>
+    </div>
+    <button class="primary" id="dl-btn" type="button">Download data</button>
+    <button class="secondary" id="png-btn" type="button">Open map image (PNG)</button>
+  </section>
+
+  <p class="hint">Click anywhere on the map to see the feature attributes.</p>
+</aside>
+
+<main id="main">
+  <div id="map"></div>
+  <div class="coords" id="coords">Lat, Lon</div>
+  <div class="banner" id="banner" role="status"></div>
+  <button class="panel-toggle" id="panel-toggle" type="button">Layers and download</button>
+
+  <div id="popup" class="popup" hidden>
+    <button class="icon-btn" id="popup-close" type="button" aria-label="Close">×</button>
+    <div id="popup-content"></div>
+  </div>
+
+  <div class="table-panel" id="table-panel" hidden>
+    <div class="table-head">
+      <h2 id="table-title">Attribute table</h2>
+      <span class="hint" id="table-count"></span>
+      <input type="search" id="table-search" placeholder="Search the table" aria-label="Search the table">
+      <label class="inline"><input type="checkbox" id="table-view"> Visible area only</label>
+      <button class="small" id="table-refresh" type="button">Refresh</button>
+      <button class="icon-btn" id="table-close" type="button" aria-label="Close table">×</button>
+    </div>
+    <div class="table-body" id="table-body"></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/ol@9.2.4/dist/ol.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
